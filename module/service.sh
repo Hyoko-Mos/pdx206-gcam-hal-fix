@@ -1,38 +1,17 @@
 #!/system/bin/sh
 MODDIR="${0%/*}"
 
-# Wait for boot completion (max 60s) so Magisk / KernelSU metamodule mounts settle first
-i=0
-while [ "$(getprop sys.boot_completed)" != "1" ] && [ "$i" -lt 60 ]; do
-    sleep 1
-    i=$((i + 1))
-done
+HAL_SRC="$MODDIR/files/vendor/lib64/libsomc_camerahal.so"
+DAT_SRC="$MODDIR/files/vendor/camera/supported.dat"
+RAW_SRC="$MODDIR/files/vendor/lib64/camera/libexcal_raw_conv_plugin.so"
 
-resolve_src() {
-    rel="$1"
-    if [ -f "$MODDIR/vendor/$rel" ]; then
-        echo "$MODDIR/vendor/$rel"
-    elif [ -f "$MODDIR/system/vendor/$rel" ]; then
-        echo "$MODDIR/system/vendor/$rel"
-    fi
-}
-
-HAL_REL="lib64/libsomc_camerahal.so"
-DAT_REL="camera/supported.dat"
-RAW_REL="lib64/camera/libexcal_raw_conv_plugin.so"
-
-HAL_SRC="$(resolve_src "$HAL_REL")"
-DAT_SRC="$(resolve_src "$DAT_REL")"
-RAW_SRC="$(resolve_src "$RAW_REL")"
-
-# Abort safely if any module file is missing
 [ -f "$HAL_SRC" ] && [ -f "$DAT_SRC" ] && [ -f "$RAW_SRC" ] || exit 0
 
 NEED_MOUNT=0
 for pair in \
-    "$HAL_SRC:/vendor/$HAL_REL" \
-    "$DAT_SRC:/vendor/$DAT_REL" \
-    "$RAW_SRC:/vendor/$RAW_REL"
+    "$HAL_SRC:/vendor/lib64/libsomc_camerahal.so" \
+    "$DAT_SRC:/vendor/camera/supported.dat" \
+    "$RAW_SRC:/vendor/lib64/camera/libexcal_raw_conv_plugin.so"
 do
     src="${pair%%:*}"
     dst="${pair#*:}"
@@ -47,11 +26,10 @@ if [ "$NEED_MOUNT" -eq 1 ]; then
     stop cameraserver 2>/dev/null
     stop vendor.somc.hardware.camera-provider-1-0 2>/dev/null
     sleep 1
-
     for pair in \
-        "$HAL_SRC:/vendor/$HAL_REL" \
-        "$DAT_SRC:/vendor/$DAT_REL" \
-        "$RAW_SRC:/vendor/$RAW_REL"
+        "$HAL_SRC:/vendor/lib64/libsomc_camerahal.so" \
+        "$DAT_SRC:/vendor/camera/supported.dat" \
+        "$RAW_SRC:/vendor/lib64/camera/libexcal_raw_conv_plugin.so"
     do
         src="${pair%%:*}"
         dst="${pair#*:}"
@@ -66,9 +44,7 @@ if [ "$NEED_MOUNT" -eq 1 ]; then
     done
     NEED_RESTART=1
 else
-    # Files already mounted (e.g. via Magisk / KSU metamodule).
-    # Verify running camera provider actually mapped the current inode of libsomc_camerahal.so.
-    WANT_INO="$(stat -c %i "/vendor/$HAL_REL" 2>/dev/null)"
+    WANT_INO="$(stat -c %i /vendor/lib64/libsomc_camerahal.so 2>/dev/null)"
     set -- $(pidof vendor.somc.hardware.camera.provider@1.0-service 2>/dev/null)
     PID="$1"
     if [ -n "$WANT_INO" ] && [ -n "$PID" ] && [ -r "/proc/$PID/maps" ]; then

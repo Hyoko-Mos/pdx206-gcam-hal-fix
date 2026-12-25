@@ -24,7 +24,7 @@
 
 - **设备 / Device**: Sony Xperia 5 II (`pdx206` / `XQ-AS72`, Snapdragon 865 / `sm8250`)
 - **固件 / Firmware**: 使用 Sony Android 12 Vendor `58.2.A.10.126` 同源 HAL 二进制的类原生 / LineageOS 系 ROM（如 AviumUI 等）
-- **Root 框架 / Root Manager**: Magisk / KernelSU 2.x/3.x / KernelSU Next / APatch（通用，内置幂等 `service.sh` 开机自动挂载兜底，无需额外安装 KernelSU metamodule）
+- **Root 框架 / Root Manager**: Magisk / KernelSU 2.x/3.x / KernelSU Next / APatch（采用 `post-fs-data.sh` 极早挂载 + `skip_mount`，彻底避免 Linux 4.19 上 `meta-overlayfsx` 对 `/vendor` 子挂载报 `ENOSYS` 失败及开机竞态，零依赖开箱即用）
 
 > [!IMPORTANT]
 > 补丁脚本内置严格的 SHA256 校验。若你的 ROM 使用不同版本的 Sony Vendor 二进制，请先核对以下原厂哈希：
@@ -40,9 +40,9 @@
 ## 安装与一键回滚 / Installation & Rollback
 
 ### 安装 / Install
-1. 从本仓库 **Releases** 下载 `pdx206-camhal-fix-v0.5.1.zip`（或按下方步骤自行复现构建）。
+1. 从本仓库 **Releases** 下载 `pdx206-camhal-fix-v0.5.2.zip`（或按下方步骤自行复现构建）。
 2. 在 **Magisk / KernelSU / KernelSU Next / APatch** 管理器中刷入模块并重启手机。
-   - *Built-in idempotent `service.sh`: automatically binds and restarts the camera provider on boot when needed, with zero extra KernelSU metamodule required.*
+   - *Uses `skip_mount` + early `post-fs-data.sh` bind mount (with lightweight `service.sh` safety fallback): avoids `meta-overlayfsx` `ENOSYS` failures on Linux 4.19 `/vendor` sub-mounts and eliminates `boot_completed` `cameraserver` restart race conditions. Zero extra metamodule required.*
 
 ### 一键回滚 / Rollback
 - 在 Magisk / KernelSU 管理器中禁用或移除 **`Xperia 5 II (pdx206) GCam HAL & RAW Fix`** 并重启，即可 100% 恢复原厂 `/vendor` 状态。
@@ -73,7 +73,7 @@ adb pull /vendor/camera/supported.dat orig/
 adb pull /vendor/lib64/camera/libexcal_raw_conv_plugin.so orig/
 
 python3 -u scripts/build_module.py
-# 输出 / Output: build/pdx206-camhal-fix-v0.5.1.zip
+# 输出 / Output: build/pdx206-camhal-fix-v0.5.2.zip
 ```
 
 也可以单独运行单文件补丁脚本：

@@ -1,6 +1,6 @@
 id=pdx206_camhal_fix
 name=Xperia 5 II (pdx206) GCam HAL & RAW Fix
-version=v0.5.1
-versionCode=6
+version=v0.5.2
+versionCode=7
 author=Hyoko & Gemini
 description=修复 Xperia 5 II (pdx206) 类原生 ROM 下 GCam 点击对焦、HDR+ 增强、超广角切镜崩溃与强光不出片，并解锁前置原生 RAW16。 | Fixes GCam tap-to-focus, HDR+ Enhanced, 0.7x switch crashes & strong-light shot failure on Xperia 5 II (pdx206) AOSP ROMs, and unlocks front native RAW16.

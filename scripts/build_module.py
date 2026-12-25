@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Build the complete KernelSU / Magisk module zip (pdx206-camhal-fix-v0.5.1.zip)
+Build the complete KernelSU / Magisk module zip (pdx206-camhal-fix-v0.5.2.zip)
 from stock Sony Xperia 5 II (pdx206) vendor camera binaries.
 
 Stock binaries are never redistributed in this repository; extract them from your
@@ -27,11 +27,16 @@ from patch_rawconv_step4b import patch_rawconv_bytes
 EXPECTED_ORIG_DAT_SHA = "24b307b9efdab48d36be563245e80f36687262b17c4f9e0398ad00114b8e74a9"
 EXPECTED_PAT_DAT_SHA = "5b727f7d5291b619d1e577c9d7d4e2f0400283dec600bea9a5f8f5d2b0a6724b"
 
-MODULE_ZIP_NAME = "pdx206-camhal-fix-v0.5.1.zip"
+MODULE_ZIP_NAME = "pdx206-camhal-fix-v0.5.2.zip"
 
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def check_text_file(name: str, data: bytes) -> None:
+    assert b"\r" not in data, f"{name} must use LF line endings!"
+    assert not data.startswith(b"\xef\xbb\xbf"), f"{name} must not have UTF-8 BOM!"
 
 
 def build_supported_dat(orig_dat: bytes) -> bytes:
@@ -79,9 +84,17 @@ def build_supported_dat(orig_dat: bytes) -> bytes:
     return out
 
 
+def add_exec_file(zf: zipfile.ZipFile, name: str, data: bytes) -> None:
+    info = zipfile.ZipInfo(name)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.create_system = 3
+    info.external_attr = 0o100755 << 16
+    zf.writestr(info, data)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Build reproducible pdx206-camhal-fix-v0.5.1.zip from stock vendor files"
+        description="Build reproducible pdx206-camhal-fix-v0.5.2.zip from stock vendor files"
     )
     parser.add_argument(
         "--orig-hal",
@@ -123,34 +136,45 @@ def main() -> None:
 
     module_prop_bytes = (REPO_ROOT / "module" / "module.prop").read_bytes()
     readme_bytes = (REPO_ROOT / "module" / "README.md").read_bytes()
+    skip_mount_bytes = (REPO_ROOT / "module" / "skip_mount").read_bytes()
+    post_fs_data_bytes = (REPO_ROOT / "module" / "post-fs-data.sh").read_bytes()
     service_sh_bytes = (REPO_ROOT / "module" / "service.sh").read_bytes()
-    assert b"\r" not in service_sh_bytes, "service.sh must use LF line endings!"
-    assert not service_sh_bytes.startswith(b"\xef\xbb\xbf"), "service.sh must not have UTF-8 BOM!"
+
+    check_text_file("module.prop", module_prop_bytes)
+    check_text_file("README.md", readme_bytes)
+    check_text_file("post-fs-data.sh", post_fs_data_bytes)
+    check_text_file("service.sh", service_sh_bytes)
+    assert len(skip_mount_bytes) == 0, f"skip_mount must be 0 bytes, got {len(skip_mount_bytes)}"
 
     (out_dir / "libsomc_camerahal_step5.so").write_bytes(step5_so)
     (out_dir / "supported_v0.5.dat").write_bytes(pat_dat)
     (out_dir / "libexcal_raw_conv_plugin_step4b.so").write_bytes(pat_rc)
 
+    entries = [
+        ("module.prop", module_prop_bytes),
+        ("README.md", readme_bytes),
+        ("skip_mount", skip_mount_bytes),
+        ("post-fs-data.sh", post_fs_data_bytes),
+        ("service.sh", service_sh_bytes),
+        ("files/vendor/lib64/libsomc_camerahal.so", step5_so),
+        ("files/vendor/camera/supported.dat", pat_dat),
+        ("files/vendor/lib64/camera/libexcal_raw_conv_plugin.so", pat_rc),
+    ]
+
     out_zip = out_dir / MODULE_ZIP_NAME
     with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("module.prop", module_prop_bytes)
         zf.writestr("README.md", readme_bytes)
-        svc_info = zipfile.ZipInfo("service.sh")
-        svc_info.compress_type = zipfile.ZIP_DEFLATED
-        svc_info.create_system = 3
-        svc_info.external_attr = 0o100755 << 16
-        zf.writestr(svc_info, service_sh_bytes)
-        zf.writestr("system/vendor/lib64/libsomc_camerahal.so", step5_so)
-        zf.writestr("system/vendor/camera/supported.dat", pat_dat)
-        zf.writestr("system/vendor/lib64/camera/libexcal_raw_conv_plugin.so", pat_rc)
+        zf.writestr("skip_mount", skip_mount_bytes)
+        add_exec_file(zf, "post-fs-data.sh", post_fs_data_bytes)
+        add_exec_file(zf, "service.sh", service_sh_bytes)
+        zf.writestr("files/vendor/lib64/libsomc_camerahal.so", step5_so)
+        zf.writestr("files/vendor/camera/supported.dat", pat_dat)
+        zf.writestr("files/vendor/lib64/camera/libexcal_raw_conv_plugin.so", pat_rc)
 
     print(f"BUILT: {out_zip} ({out_zip.stat().st_size} bytes)")
-    print(f"  module.prop                 SHA256: {sha256_bytes(module_prop_bytes)}")
-    print(f"  README.md                   SHA256: {sha256_bytes(readme_bytes)}")
-    print(f"  service.sh                  SHA256: {sha256_bytes(service_sh_bytes)}")
-    print(f"  libsomc_camerahal.so        SHA256: {sha256_bytes(step5_so)}")
-    print(f"  supported.dat               SHA256: {sha256_bytes(pat_dat)}")
-    print(f"  libexcal_raw_conv_plugin.so SHA256: {sha256_bytes(pat_rc)}")
+    for name, data in entries:
+        print(f"  {name:55s} ({len(data):7d} B) SHA256: {sha256_bytes(data)}")
 
 
 if __name__ == "__main__":
