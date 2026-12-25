@@ -1,0 +1,11 @@
+orig/
+build/
+dist/
+__pycache__/
+*.pyc
+*.so
+*.dat
+*.zip
+*.apk
+.DS_Store
+Thumbs.db
